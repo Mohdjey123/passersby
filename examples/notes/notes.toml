@@ -1,0 +1,66 @@
+# Passersby in the notes app next to this file:
+#   python -m passersby run examples/notes/notes.toml --profile smoke
+name = "Notes"
+url = "http://127.0.0.1:{port}"
+start = ["{python}", "app.py", "--port", "{port}", "--data", "{data}"]
+ready = "/login"
+
+[sign_up]
+api = ['POST /api/signup {"name": "{username}", "password": "{password}"} expects 200']
+steps = ['open /signup', 'type "{username}" into "Name"', 'type "{password}" into "Password"', 'click "Sign up"', 'see "Title"']
+
+[sign_in]
+api = ['POST /api/login {"name": "{username}", "password": "{password}"} expects 200']
+wrong_api = [401]
+steps = ['open /login', 'type "{username}" into "Name"', 'type "{password}" into "Password"', 'click "Sign in"', 'see "Title"']
+wrong = 'see "Wrong name or password"'
+
+[[goals]]
+name = "write a note"
+area = "writing"
+weight = 3
+steps = [
+  'open /',
+  'type "{note}" into "Title"',
+  'choose "Green" in "Colour"',
+  'click "Add"',
+  'see once "{note}"',
+  'reload',
+  'see "{note}"',
+]
+api = [
+  'POST /api/notes {"title": "{note}", "colour": "Green"} expects 201',
+  'keep id as id',
+  'GET /api/notes/{id}',
+  'answer has "{note}"',
+  'answer has "Green"',
+]
+# What people get wrong here, and what the app has to say about it.
+mistakes = [
+  { field = "Title", text = "", see = "Please enter a title" },
+  { send = 'POST /api/notes {"title": ""}' },
+  { send = 'POST /api/notes {"title": "{long}{long}{long}{long}{long}{long}{long}{long}{long}{long}{long}{long}"} expects 400 or 201' },
+]
+# Nobody else may do this with their note.
+private = ['GET /api/notes/{id}']
+# This must still be true after the app was stopped and started again.
+at_the_end = ['GET /api/notes', 'answer has "{note}"', 'GET /api/notes/{id}', 'answer has "Green"']
+
+[[goals]]
+name = "delete a note"
+area = "writing"
+steps = ['open /', 'type "{note}" into "Title"', 'click "Add"', 'see "{note}"', 'click "Delete" next to "{note}"', 'do not see "{note}"']
+api = [
+  'POST /api/notes {"title": "{note}"} expects 201',
+  'keep id as id',
+  'DELETE /api/notes/{id} expects 200 or 404',
+  'GET /api/notes?search={note}',
+  'answer does not have "{note}"',
+  'GET /api/notes/{id} expects 404',
+]
+
+[[goals]]
+name = "search"
+area = "reading"
+steps = ['open /', 'type "{note}" into "Title"', 'click "Add"', 'see "{note}"', 'type "{note}" into "Search"', 'click "Find"', 'see "{note}"', 'do not see "Nothing found"']
+api = ['POST /api/notes {"title": "{word}"}', 'GET /api/notes?search={word}', 'answer has "{word}"']

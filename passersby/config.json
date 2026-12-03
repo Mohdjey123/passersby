@@ -1,0 +1,56 @@
+{
+  "seed": 1,
+  "people": 1000,
+  "concurrent": 150,
+  "sessions_per_person": [1, 3],
+  "ramp_up_seconds": 60,
+  "minimum_minutes": 0,
+  "time_scale": 0.02,
+  "session_minutes": [1, 25],
+  "spikes": 2,
+  "spike_share": 0.15,
+  "browsers": 3,
+  "browser_people": 45,
+  "browser_session_seconds": 90,
+  "browser": "",
+  "roles": {
+    "user": 1.0
+  },
+  "experience": {
+    "newcomer": 0.35,
+    "average": 0.45,
+    "expert": 0.20
+  },
+  "mistake_scale": 1.0,
+  "mistakes": {
+    "typo": 1.0,
+    "wrong_password": 1.0,
+    "repeated_wrong_password": 0.4,
+    "missing_field": 0.7,
+    "double_submit": 1.0,
+    "repeat": 0.6,
+    "wrong_button": 0.5,
+    "premature_click": 0.6,
+    "bad_characters": 0.6,
+    "too_long": 0.35,
+    "odd_text": 0.8,
+    "invalid_upload": 0.5,
+    "interrupted_upload": 0.5,
+    "wrong_place": 0.5,
+    "wrong_value": 0.5,
+    "accidental_cancel": 0.7,
+    "refresh": 0.8,
+    "go_back": 0.8,
+    "walk_away": 0.5,
+    "stale_item": 0.5
+  },
+  "slow_ms": {
+    "read": 2000,
+    "write": 4000,
+    "sign_in": 6000,
+    "page": 5000
+  },
+  "request_timeout_seconds": 60,
+  "allow_hosts": [],
+  "keep_world": false
+}
