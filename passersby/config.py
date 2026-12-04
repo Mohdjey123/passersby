@@ -19,12 +19,12 @@ RUNNING = WORK / 'running'
 # Ready-made sizes.
 PROFILES = {
     'smoke': {'people': 12, 'concurrent': 6, 'sessions_per_person': [1, 1], 'ramp_up_seconds': 3, 'spikes': 0,
-              'browsers': 1, 'browser_people': 2, 'browser_session_seconds': 40},
+              'browsers': 1, 'browser_people': 2, 'browser_session_seconds': 40, 'android_people': 2, 'android_session_seconds': 60},
     'small': {'people': 100, 'concurrent': 40, 'sessions_per_person': [1, 2], 'ramp_up_seconds': 15, 'spikes': 1,
-              'browsers': 2, 'browser_people': 10},
+              'browsers': 2, 'browser_people': 10, 'android_people': 6},
     'full': {},
     'rush': {'people': 1000, 'concurrent': 1000, 'sessions_per_person': [1, 1], 'ramp_up_seconds': 30, 'spikes': 0,
-             'browsers': 0, 'browser_people': 0, 'time_scale': 0.1},
+             'browsers': 0, 'browser_people': 0, 'android_people': 0, 'time_scale': 0.1},
     'soak': {'people': 1000, 'concurrent': 120, 'minimum_minutes': 120, 'spikes': 8, 'time_scale': 0.1},
 }
 
@@ -67,6 +67,8 @@ def check(cfg: dict):
     need(isinstance(cfg['people'], int) and 1 <= cfg['people'] <= 20000, 'people must be a whole number from 1 to 20000')
     need(1 <= cfg['concurrent'] <= 5000, 'concurrent must be from 1 to 5000')
     need(0 <= cfg['browsers'] <= 16, 'browsers must be from 0 to 16')
+    need(isinstance(cfg['android_people'], int) and 0 <= cfg['android_people'] <= 1000, 'android_people must be a whole number from 0 to 1000')
+    need(isinstance(cfg['browser_slow_ms'], int) and 0 <= cfg['browser_slow_ms'] <= 5000, 'browser_slow_ms must be a whole number from 0 to 5000')
     need(0 < cfg['time_scale'] <= 10, 'time_scale must be above 0 and at most 10')
     need(cfg['mistake_scale'] >= 0, 'mistake_scale cannot be negative')
     for key in ('roles', 'experience'):

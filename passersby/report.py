@@ -34,6 +34,7 @@ def collect(world, run: str, people, *, full: bool = False) -> dict:
             'simulated population': len(people), 'registered accounts': world.registered, 'took part': len({s['person'] for s in done}),
             'using it now': rec.active, 'most at the same time': rec.peak_active, 'most requests under way at once': rec.peak_in_flight, 'allowed at the same time': world.cfg['concurrent'] + world.cfg['browsers'],
             'in real browsers': sum(p.browser for p in world.cast) if world.cfg['browsers'] else 0,
+            'on Android': sum(p.android for p in world.cast) if getattr(world, 'devices', None) else 0,
         },
         'sittings': {'planned': rec.planned, 'over': len(done), **{k: outcomes.get(k, 0) for k in ('completed', 'abandoned', 'failed', 'simulation error')}},
         'workflows': {'tried': sum(g['tried'] for g in goal_rows), 'successful': sum(g['done'] for g in goal_rows), 'abandoned': sum(g['abandoned'] for g in goal_rows), 'blocked': sum(g['blocked'] for g in goal_rows)},

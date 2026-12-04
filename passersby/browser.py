@@ -3,6 +3,7 @@ browsers take turns, and every page they meet is looked over."""
 from __future__ import annotations
 
 import asyncio
+import collections
 import os
 import re
 import time
@@ -125,6 +126,8 @@ class Screen:
         self.errors: list[str] = []
         self.failed: list[tuple] = []
         self.requests = 0
+        # What the page asked for lately, for the evidence of a problem.
+        self.sent: collections.deque = collections.deque(maxlen=25)
         self.changing: set = set()   # changes the app waits for
         self.slip: str | None = None
         self.offline = False
@@ -135,7 +138,7 @@ class Screen:
         page.on('response', self.answered)
         page.on('request', self.asked)
         page.on('requestfinished', lambda r: self.changing.discard(r))
-        page.on('requestfailed', lambda r: self.changing.discard(r))
+        page.on('requestfailed', self.not_answered)
         page.on('dialog', lambda d: asyncio.ensure_future(d.dismiss()))
         page.on('popup', lambda p: asyncio.ensure_future(p.close()))
         page.on('crash', lambda _: self.errors.append('the page crashed'))
@@ -174,8 +177,17 @@ class Screen:
 
     def asked(self, r):
         self.requests += 1
-        if r.method != 'GET' and self.s.world.api_path(r.url) is not None:
-            self.changing.add(r)
+        path = self.s.world.api_path(r.url)
+        if path is not None:
+            self.sent.append([round(time.time(), 2), r.method, path[:160], 'sent'])
+            if r.method != 'GET':
+                self.changing.add(r)
+
+    def not_answered(self, r):
+        self.changing.discard(r)
+        path = self.s.world.api_path(r.url)
+        if path is not None:
+            self.sent.append([round(time.time(), 2), r.method, path[:160], f'no answer: {r.failure}'])
 
     def answered(self, r):
         path = self.s.world.api_path(r.url)
@@ -184,6 +196,7 @@ class Screen:
         self.rec.routes[self.s.world.inventory.match(r.request.method, path)] += 1
         self.rec.statuses[r.status] += 1
         self.rec.requests += 1
+        self.sent.append([round(time.time(), 2), r.request.method, path[:160], r.status])
         if r.status >= 400:
             self.failed.append((r.status, r.request.method, path, self.slip, asyncio.ensure_future(self.body(r))))
 
@@ -208,7 +221,7 @@ class Screen:
             shot = None
         self.s.trouble += 1
         self.s.issues.add(kind, f'app: {self.where}', title, expected=expected, actual=actual, person=self.s.person, session=self.s.id, steps=list(self.s.steps), severity=severity, response=response,
-                          logs=self.s.world.recent_log(), screenshot=shot, extra={'browser errors': self.errors[-5:], 'failed requests': [f[:3] for f in self.failed[-5:]], 'address': self.address(), 'window': self.page.viewport_size})
+                          logs=self.s.world.recent_log(), screenshot=shot, extra={'browser errors': self.errors[-5:], 'failed requests': [f[:3] for f in self.failed[-5:]], 'page requests': [x for x in self.sent if x[1] != 'GET'][-8:], 'address': self.address(), 'window': self.page.viewport_size})
 
     async def settle(self, seconds: float = 8.0) -> float:
         """Waits until the page has stopped loading, as a person does."""
@@ -487,7 +500,8 @@ async def run(world, people):
     chosen = world.cfg['browser'] or ('msedge' if os.name == 'nt' else 'chromium')
     async with async_playwright() as pw:
         async def seat():
-            browser = await pw.chromium.launch(channel=None if chosen == 'chromium' else chosen)
+            # Windows on the screen, and a pause before each action, to watch them.
+            browser = await pw.chromium.launch(channel=None if chosen == 'chromium' else chosen, headless=not world.cfg.get('show_browsers'), slow_mo=world.cfg.get('browser_slow_ms', 0))
             try:
                 while not queue.empty() and world.alive():
                     await use(world, browser, queue.get_nowait(), 1)

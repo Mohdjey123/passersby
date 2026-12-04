@@ -334,11 +334,39 @@ def test_the_dashboard_shows_only_runs(tmp_path, monkeypatch):
         assert json.loads(get('/data.json')[1])['run'] in 'ab'
         assert json.loads(get('/data.json?run=a')[1])['run'] == 'a' and json.loads(get('/data.json?run=b')[1])['run'] == 'b'
         assert get('/runs/b/live.json')[0] == 200
-        for path in ('/runs/../private.json', '/runs/..%2Fprivate.json', '/runs/a/../../private.json', '/data.json?run=..', '/private.json', '/runs/'):
+        assert json.loads(get('/people.json?run=a')[1]) == {'run': 'a', 'people': []}
+        for path in ('/runs/../private.json', '/runs/..%2Fprivate.json', '/runs/a/../../private.json', '/data.json?run=..', '/private.json', '/runs/',
+                     '/people.json?run=..', '/person.json?run=..&person=p00001', '/person.json?run=a&person=p00001'):
             assert get(path)[0] == 404, path
         assert get('/data.json', Host='evil.example')[0] == 403
+        assert get('/people.json', Host='evil.example')[0] == 403
     finally:
         threading.Thread(target=server.shutdown).start()
+
+
+def test_each_person_is_followed_while_the_run_goes_on(tmp_path):
+    (tmp_path / 'people.json').write_text(json.dumps([{'id': 'p00001', 'name': 'Ada Lind', 'experience': 'newcomer', 'browser': False, 'patience': 0.5},
+                                                      {'id': 'p00002', 'name': 'Ben Okoro', 'browser': True, 'device': 'phone'}]), encoding='utf-8')
+    r = Recorder(tmp_path, 'x')
+    crowd = dashboard.Crowd(tmp_path)
+    r.event(person='p00001', sitting='p00001-s1', goal='write', action='click "Save"', ok=True, ms=12)
+    r.file.flush()
+    rows = {p['person']: p for p in crowd.everyone()['people']}
+    assert rows['p00001']['now'] == 'using it' and rows['p00001']['last step'] == 'click "Save"' and rows['p00002']['now'] == 'not here'
+    assert rows['p00002']['how'] == 'browser, phone'
+    r.event(person='p00001', sitting='p00001-s1', goal='write', action='see "Saved"', slip='typo', ok=False)
+    r.session_ended({'id': 'p00001-s1', 'person': 'p00001', 'outcome': 'failed', 'why': 'see "Saved": not there', 'goals reached': 0, 'problems': 1})
+    r.file.flush()
+    with open(tmp_path / 'events.jsonl', 'a', encoding='utf-8') as f:
+        f.write('{"person": "p00001", "sitt')  # still being written
+    one = crowd.one('p00001')
+    assert [s['action'] for s in one['steps']] == ['click "Save"', 'see "Saved"'] and one['steps'][1]['ok'] is False
+    assert one['sittings'] == [{'sitting': 'p00001-s1', 'ended': 'failed', 'why': 'see "Saved": not there'}] and one['about']['name'] == 'Ada Lind'
+    row = {p['person']: p for p in crowd.everyone()['people']}['p00001']
+    assert (row['now'], row['steps'], row['slips'], row['went wrong']) == ('failed', 2, 1, 1)
+    assert r.actions == 2  # how a sitting ended is not an action
+    assert crowd.one('p00009') is None
+    r.close()
 
 
 # -- Replays ----------------------------------------------------------------

@@ -136,6 +136,65 @@ servers, or use something that is not a web app. Put it in `targets/` (git
 ignores that folder) or anywhere else, and give its name or path instead of the
 `.toml` file.
 
+### Android apps
+
+Some people can use your app on an Android phone or emulator instead. Add:
+
+```toml
+[android]
+package = "com.example.notes"      # the app's package name
+apk = "app/build/outputs/apk/debug/app-debug.apk"   # installed first; leave it out if it is installed
+```
+
+Without `url` the app is only on phones, and the goals' `steps` are done on the
+phone. With `url`, give a goal `android = [...]` steps of its own; goals without
+them are left to browsers and the API. `[sign_up]` and `[sign_in]` can have
+`android` steps too.
+
+The steps are those of a browser. `click`, `type … into`, `choose … in`, `check`
+and `see` find what is on the screen by its text, its description (what a screen
+reader says) or a field's hint, and scroll through lists to find it.
+`reload` closes the app and opens it again, so `see` afterwards checks what was
+saved. `open` does the same, or opens `link` with the path filled in.
+`press Back`, `press Enter` and `go back` press keys. There is no `upload`.
+
+| In `[android]` | |
+| --- | --- |
+| `package` | needed |
+| `apk` | installed on each device before the run |
+| `activity` | what to start, when it is not the app's launcher activity |
+| `extras` | strings given to the app each time it starts, such as `{ test_mode = "on" }` |
+| `devices` | serials from `adb devices`; without them the one connected, or an emulator is started |
+| `emulator` | which emulator to start when none is connected; the first one when left out |
+| `fresh = false` | keep the app's data from one person to the next; it is cleared by default |
+| `link` | for `open`, such as `"myapp://notes{path}"` |
+
+Each device has one person at a time, so a few people use phones (`android_people`)
+and the rest the API. An emulator Passersby starts has no window, unless
+`--show-browsers`, and is stopped at the end; a device that was already there is
+left as it was. Needs the Android SDK (Android Studio installs it; `adb` is found
+in it) and `pip install uiautomator2`, which puts a small helper app on the
+device.
+
+What is checked on a phone, without writing anything: crashes, with the stack
+from the device's log; the app not responding; "NaN", "undefined" and the like on
+the screen; what was typed being lost when the phone is turned or the app goes
+to the background and comes back; buttons without a name or smaller than a
+fingertip; slow starts and slow taps. People turn the phone, press Back by
+accident, switch to another app for a while, tap twice, and allow what the app
+asks permission for.
+
+The example in `examples/android-notes` has eight bugs planted on purpose.
+Build it with `python examples/android-notes/build.py` (the Android SDK and a
+JDK; Android Studio has both), then
+`python -m passersby run examples/android-notes/notes.toml --profile smoke`.
+With `planted_bugs = "off"` in its `extras` the bugs are gone.
+
+On one headless emulator, `--profile smoke --seed 11 --mistakes 3
+--android-people 6` took 11 minutes and found all eight bugs, in 10 findings
+(two bugs were also reached another way). With the bugs off, the same run
+did all 24 workflows and found nothing.
+
 ## Commands
 
 | | |
@@ -147,7 +206,8 @@ ignores that folder) or anywhere else, and give its name or path instead of the
 | `run APP --profile soak` | 1,000 people over two hours, 8 rush hours |
 | `replay` | plays sittings with problems of the newest run again, each alone, and says which problems come back |
 | `replay p00042-s1 --run NAME` | plays one sitting again |
-| `dashboard` | shows the newest run at http://127.0.0.1:47811, live or finished |
+| `--show-browsers` | with `run` or `replay`: the browsers open on the screen, and wait 300 ms before each action so you can follow them (`--slow-ms` changes that) |
+| `dashboard` | shows the newest run at http://127.0.0.1:47811, live or finished, with what each person is doing or did, step by step. `?run=NAME` shows another run |
 | `inventory APP` | what there is to test, and by which goals |
 | `clean` | removes what broken-off runs left behind, keeps their results |
 
@@ -197,6 +257,10 @@ under way at once.
 - **What your app does behind its back is yours to turn off**: mail, payments,
   messages. Give it test settings with `env`. Made-up addresses end in
   `example.com`.
+- An Android app is not kept from the internet the way browsers are: use a test
+  build that talks to test servers. Explorers on a phone leave alone what sounds
+  like deleting, paying or sending, by its text or id; an unnamed button is
+  tried.
 - Passwords are made up for each run. Passwords, tokens, codes and the name of
   this computer's user are taken out of what is recorded. Screenshots and other
   data of your app are not, so look before you share a report.
@@ -219,6 +283,8 @@ with `--config` and the options change them. Unknown settings are refused.
 | `time_scale` | 1 is real thinking and typing time, 0.02 is fifty times faster |
 | `browsers`, `browser_people`, `browser_session_seconds` | browsers at once, people who use them, real seconds each |
 | `browser` | `msedge`, `chrome` or `chromium`; empty chooses |
+| `show_browsers`, `browser_slow_ms` | browser windows on the screen; a pause before each browser action. Then pages are not judged slow |
+| `android_people`, `android_session_seconds` | people with an Android phone, when the app has `[android]`; real seconds each |
 | `roles`, `experience` | shares that add up to 1 |
 | `mistake_scale`, `mistakes` | 0 nobody slips, 1 normal, 2 twice as often; the weight of each kind of slip |
 | `slow_ms`, `request_timeout_seconds` | from when an answer is slow, and from when there is none |
@@ -233,6 +299,7 @@ with `--config` and the options change them. Unknown settings are refused.
 | Slips, from a person's habits, mood and tiredness | `mistakes.py` |
 | A sitting: requests, thinking and typing time, mood, checks, giving up | `hands.py` |
 | The same in a browser | `browser.py` |
+| The same on an Android phone | `android.py` |
 | Who comes when, how many at once | `engine.py` |
 | What an app tells Passersby about itself | `target.py` |
 | Any web app, from a `.toml` file | `web.py` |
@@ -243,8 +310,11 @@ once with its bugs and once without.
 
 ## Limits
 
-- For web apps and HTTP APIs. Desktop and phone apps need a `target.py` that
-  somebody writes.
+- For web apps, HTTP APIs and Android apps. Desktop programs and iPhone apps
+  need a `target.py` that somebody writes.
+- On Android, controls are found as a screen reader finds them. A control
+  without text or a description can only be found by its resource id
+  (`click "save_button"`). Games and apps drawn on a canvas show nothing to find.
 - It finds what its checks look for. It does not know whether a page is ugly, a
   text is wrong, or a feature makes sense, and it does not replace real people.
 - One computer does everything. With many people at once, Passersby and the app

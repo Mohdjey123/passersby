@@ -36,6 +36,7 @@ class Person:
     arrives: float           # 0..1, when in the ramp-up they first turn up
     limited: bool            # sees only a part of the app
     browser: bool = False    # uses the app in a real browser
+    android: bool = False    # uses the app on an Android phone
     friends: list[int] = field(default_factory=list)
 
     @property
@@ -113,10 +114,17 @@ def make_people(cfg: dict, seed: int, target) -> list[Person]:
     n = len(people)
     for p in people:
         p.friends = sorted(rng.sample([i for i in range(max(0, p.number - 10), min(n, p.number + 11)) if i != p.number], min(3, n - 1)))
-    if cfg['browser_people'] and cfg['browsers']:
+    if cfg['browser_people'] and cfg['browsers'] and getattr(target, 'web', True):
         # Spread over roles and experience: a random sample does that.
         for i in rng.sample(range(n), min(n, cfg['browser_people'])):
             people[i].browser = True
+    if cfg.get('android_people') and getattr(target, 'android', None):
+        # Afterwards, so that the same seed gives the same people as before.
+        rest = [p.number for p in people if not p.browser]
+        for i in rng.sample(rest, min(len(rest), cfg['android_people'])):
+            people[i].android = True
+            if people[i].device not in ('phone', 'tablet'):
+                people[i].device = 'phone'
     return people
 
 
@@ -139,6 +147,7 @@ def spread(people: list[Person]) -> dict:
         'navigation': count(lambda p: p.navigation),
         'limited to a part of the app': sum(p.limited for p in people),
         'in a browser': sum(p.browser for p in people),
+        'on Android': sum(p.android for p in people),
         'different personalities': len({(p.skill, p.patience, p.attention, p.typing_cpm, p.error_rate) for p in people}),
         'typing (characters a minute)': numbers(lambda p: p.typing_cpm),
         'chance of a slip per step': numbers(lambda p: p.error_rate),

@@ -65,6 +65,7 @@ class Recorder:
         folder.mkdir(parents=True, exist_ok=True)
         self.file = open(folder / 'events.jsonl', 'a', encoding='utf-8', buffering=1 << 16)
         self.started = time.time()
+        self.flushed = self.started
         self.feed: deque = deque(maxlen=60)
         self.ms: dict[str, list[float]] = {}          # by feature
         self.ms_all: list[float] = []
@@ -99,8 +100,16 @@ class Recorder:
             self.slips[fields['slip']] += 1
             if fields.get('ok'):
                 self.slip_handled[fields['slip']] += 1
-        self.file.write(json.dumps(fields, ensure_ascii=False, default=str) + '\n')
+        self.write(fields)
         self.feed.append({k: fields.get(k) for k in ('at', 'person', 'role', 'experience', 'feature', 'action', 'slip', 'status', 'ok', 'ms')})
+
+    def write(self, fields: dict):
+        self.file.write(json.dumps(fields, ensure_ascii=False, default=str) + '\n')
+        # The dashboard follows each person in this file, so it must not
+        # wait long in the buffer.
+        if time.time() - self.flushed > 1:
+            self.file.flush()
+            self.flushed = time.time()
 
     def timing(self, feature: str, ms: float):
         self.ms.setdefault(feature, []).append(ms)
@@ -117,6 +126,9 @@ class Recorder:
     def session_ended(self, info: dict):
         self.active -= 1
         self.sessions.append(info)
+        # Not an action: how the sitting ended, for the view of each person.
+        self.write({'at': round(time.time(), 3), 'run': self.run, 'person': info['person'], 'sitting': info['id'], 'ended': info['outcome'], 'why': redact_text(info.get('why') or '')[:200],
+                    'goals reached': info.get('goals reached'), 'problems': info.get('problems')})
 
     def close(self):
         self.file.close()

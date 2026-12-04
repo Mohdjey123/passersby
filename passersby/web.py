@@ -46,6 +46,8 @@ API_STEPS = [(kind, re.compile(rx, re.S)) for kind, rx in [
     ('request', r'(GET|POST|PUT|PATCH|DELETE) (/\S*)(?: (form))?(?: ([{\[].*[}\]]))?(?: expects (\d{3}(?: or \d{3})*))?'),
     ('has', f'answer has {T}'), ('has not', f'answer does not have {T}'), ('keep', r'keep ([\w.]+) as ([a-z]\w*)'),
 ]]
+# On a phone there are no files to pick; `open` starts the app, or opens a link.
+ANDROID_STEPS = [x for x in SCREEN_STEPS if x[0] != 'upload']
 NAME = re.compile(r'\{([a-z][a-z0-9_]*)\}')
 ABOUT_THE_PERSON = ('username', 'password', 'name', 'email')
 
@@ -131,10 +133,11 @@ class WebGoal(Goal):
     mistakes: list = field(default_factory=list)
     private: list = field(default_factory=list)
     at_the_end: list = field(default_factory=list)
+    android: list = field(default_factory=list)
 
 
-KEYS = {'name', 'url', 'api', 'start', 'folder', 'env', 'ready', 'ready_seconds', 'restart', 'also_load', 'leave_alone', 'explore_may_change', 'pages', 'roles', 'sign_in', 'sign_up', 'headers', 'accounts', 'goals'}
-GOAL_KEYS = {'name', 'area', 'roles', 'weight', 'hard', 'steps', 'api', 'mistakes', 'private', 'at_the_end'}
+KEYS = {'name', 'url', 'api', 'start', 'folder', 'env', 'ready', 'ready_seconds', 'restart', 'also_load', 'leave_alone', 'explore_may_change', 'pages', 'roles', 'sign_in', 'sign_up', 'headers', 'accounts', 'goals', 'android'}
+GOAL_KEYS = {'name', 'area', 'roles', 'weight', 'hard', 'steps', 'api', 'mistakes', 'private', 'at_the_end', 'android'}
 # Never tried out of curiosity: they reach other people, cost money or cannot
 # be taken back. A goal may still use them, because somebody wrote it down.
 RISKY = (r'sign ?(out|off)|log ?(out|off)|full ?screen|print|delete|remove|erase|destroy|reset|wipe|clear all|deactivat|close (my )?account|cancel (my )?(plan|subscription)|unsubscribe|'
@@ -160,17 +163,22 @@ class WebTarget(Target):
             raise TargetError(f'{file}: {e}') from e
         only(app, KEYS, str(file))
         for need in ('url', 'goals'):
-            if not app.get(need):
-                raise TargetError(f'{file}: {need} is missing')
+            if not app.get(need) and not (need == 'url' and 'android' in app):
+                raise TargetError(f'{file}: {need} is missing' + (' (or give [android])' if need == 'url' else ''))
+        self.android = self.read_android(app.get('android'), file)
+        if not app.get('url') and app.get('start'):
+            raise TargetError(f'{file}: start needs url, the address where the started app answers')
         self.file = file
+        self.web = bool(app.get('url'))   # pages for browsers
         self.name = app.get('name') or file.stem
         self.key = re.sub(r'[^a-z0-9]+', '-', self.name.lower()).strip('-') or 'app'
         self.settings = {'roles': app.get('roles') or {'user': 1.0}}
         self.entry = {}
         for part in ('sign_up', 'sign_in'):
             given = app.get(part, {})
-            only(given, {'steps', 'api', 'wrong', 'wrong_api'}, part)
+            only(given, {'steps', 'api', 'wrong', 'wrong_api', 'android'}, part)
             self.entry[part] = {'steps': parse(given.get('steps', []), SCREEN_STEPS, f'{part}.steps'), 'api': parse(given.get('api', []), API_STEPS, f'{part}.api'),
+                                'android': parse(given.get('android', given.get('steps', []) if not app.get('url') else []), ANDROID_STEPS, f'{part}.android'),
                                 'wrong': parse([given['wrong']], SCREEN_STEPS, f'{part}.wrong') if 'wrong' in given else [], 'wrong_api': [int(x) for x in given.get('wrong_api', [])]}
         self.accounts = []
         for a in app.get('accounts', []):
@@ -188,6 +196,35 @@ class WebTarget(Target):
         for role in self.settings['roles']:
             if not any(not g.needs or role in g.needs for g in self.goals.values()):
                 raise TargetError(f'there is no goal for the role {role}')
+        if not app.get('url'):
+            # Without an address there is nothing to send requests to.
+            api = [part for part in ('sign_up', 'sign_in') if self.entry[part]['api'] or self.entry[part]['wrong_api']]
+            api += [f'goal "{g.name}"' for g in self.goals.values() if g.api or g.private or g.at_the_end or any('send' in m for m in g.mistakes)]
+            if api:
+                raise TargetError(f'{file}: api steps need url, the address of the service. They are in: {", ".join(api)}')
+
+    @staticmethod
+    def read_android(conf, file: Path) -> dict | None:
+        if conf is None:
+            return None
+        from . import android
+        only(conf, android.KEYS, 'android')
+        if not conf.get('package'):
+            raise TargetError('android: package is missing, such as "com.example.notes"')
+        conf = dict(conf)
+        if conf.get('apk'):
+            apk = (file.resolve().parent / conf['apk']).resolve()
+            if not apk.is_file():
+                raise TargetError(f'android: there is no {apk}' + (' (build it first)' if 'build' in conf['apk'] else ''))
+            conf['apk'] = str(apk)
+        if not isinstance(conf.get('extras', {}), dict) or not isinstance(conf.get('devices', []), list):
+            raise TargetError('android: extras is a table, devices a list')
+        return conf
+
+    def android_steps(self, goal) -> list:
+        """What people with an Android phone do for a goal: its own android
+        steps, or its steps when there is no web page."""
+        return goal.android or (goal.steps if not self.app.get('url') else [])
 
     def add_goal(self, g: dict):
         only(g, GOAL_KEYS, f'goal {g.get("name", "?") if isinstance(g, dict) else g}')
@@ -197,18 +234,20 @@ class WebTarget(Target):
         where = f'goal "{name}"'
         goal = WebGoal(name, g.get('area', 'everything'), None, set(g.get('roles', [])), float(g.get('weight', 1)), float(g.get('hard', 1)), ' ',
                        steps=parse(g.get('steps', []), SCREEN_STEPS, where), api=parse(g.get('api', []), API_STEPS, where), private=parse(g.get('private', []), API_STEPS, where),
-                       at_the_end=parse(g.get('at_the_end', []), API_STEPS, where))
+                       at_the_end=parse(g.get('at_the_end', []), API_STEPS, where), android=parse(g.get('android', []), ANDROID_STEPS, f'{where}, android'))
+        if g.get('steps') and not self.app.get('url'):
+            goal.android, goal.steps = goal.android or parse(g['steps'], ANDROID_STEPS, where), []
         for m in g.get('mistakes', []):
             only(m, {'field', 'text', 'see', 'send'}, f'{where}, mistakes')
             if 'send' in m:
                 goal.mistakes.append({'send': parse([m['send']], API_STEPS, where)[0]})
             elif {'field', 'text', 'see'} <= set(m):
-                if not any(s.kind == 'type' and s.parts[1] == m['field'] for s in goal.steps):
+                if not any(s.kind == 'type' and s.parts[1] == m['field'] for s in (*goal.steps, *goal.android)):
                     raise TargetError(f'{where}, mistakes: nothing is typed into "{m["field"]}"')
                 goal.mistakes.append(m)
             else:
                 raise TargetError(f'{where}, mistakes: give field, text and see, or send')
-        if not goal.steps and not goal.api:
+        if not goal.steps and not goal.api and not goal.android:
             raise TargetError(f'{where} has no steps')
         # A name in an address that nothing is kept as would ask for nonsense.
         kept = {s.parts[1] for s in (*goal.api, *self.entry['sign_in']['api'], *self.entry['sign_up']['api']) if s.kind == 'keep'} | set(ABOUT_THE_PERSON)
@@ -220,11 +259,13 @@ class WebTarget(Target):
         self.goals[name] = goal
 
     def allowed(self, person, goal) -> bool:
-        return (not goal.needs or person.role in goal.needs) and bool(goal.steps if person.browser else goal.api)
+        steps = goal.steps if person.browser else self.android_steps(goal) if getattr(person, 'android', False) else goal.api
+        return (not goal.needs or person.role in goal.needs) and bool(steps)
 
     def check(self, cfg: dict):
-        if not cfg['browsers'] and not any(g.api for g in self.goals.values()):
-            raise ConfigError('no goal has api steps, and no browsers are allowed: nobody can do anything')
+        phones = self.android and cfg['android_people']
+        if not cfg['browsers'] and not phones and not any(g.api for g in self.goals.values()):
+            raise ConfigError('no goal has api steps, and no browsers or phones are allowed: nobody can do anything')
 
     def world(self, *a) -> World:
         return WebWorld(self, *a)
@@ -271,13 +312,16 @@ class WebWorld(World):
         super().__init__(*a)
         app = self.target.app
         self.port = free_port()
-        self.url = app['url'].replace('{port}', str(self.port)).rstrip('/')
-        self.api = app.get('api', self.url).replace('{port}', str(self.port)).rstrip('/')
+        # An app only on phones may have no address.
+        self.url = (app.get('url') or '').replace('{port}', str(self.port)).rstrip('/')
+        self.api = (app.get('api') or self.url).replace('{port}', str(self.port)).rstrip('/')
         for u in (self.url, self.api):
-            check_host(u, self.cfg['allow_hosts'])
-        host = urlsplit(self.api).hostname
+            if u:
+                check_host(u, self.cfg['allow_hosts'])
+        host = urlsplit(self.api).hostname or '127.0.0.1'
         self.own_addresses = bool(re.fullmatch(r'127(\.\d+){3}', host)) and can_bind_anywhere()
-        self.mine = {origin(self.url), origin(self.api)}
+        self.mine = {origin(u) for u in (self.url, self.api) if u}
+        self.devices: list = []   # phones and emulators
         self.also = {origin(u) for u in app.get('also_load', [])}
         self.proc: subprocess.Popen | None = None
         self.answers = True
@@ -294,6 +338,8 @@ class WebWorld(World):
     # -- Starting and stopping ----------------------------------------------
 
     async def answering(self) -> bool:
+        if not self.url:
+            return True
         try:
             async with aiohttp.ClientSession(timeout=aiohttp.ClientTimeout(total=15)) as http, http.get(self.url + self.target.app.get('ready', '/'), allow_redirects=False) as r:
                 return r.status < 500
@@ -335,11 +381,16 @@ class WebWorld(World):
                 raise TargetError(f'something answers at {self.url} already. Use {{port}} in url and start, or stop it')
             say(f'starting {self.target.name}')
             self.launch()
-        say(f'  ready after {await self.wait_ready():.1f} s at {self.url}')
-        if not LOCAL.fullmatch(urlsplit(self.url).hostname):
+        if self.url:
+            say(f'  ready after {await self.wait_ready():.1f} s at {self.url}')
+        phones = sum(getattr(p, 'android', False) for p in self.cast)
+        if self.target.android and phones:
+            from . import android
+            self.devices = await android.prepare(self, say)
+        if self.url and not LOCAL.fullmatch(urlsplit(self.url).hostname):
             say('  this is not on this computer: made-up data stays there, and its owner must know about the load')
         if not any(g.api for g in self.target.goals.values()):
-            say(f'  no goal has api steps: only the {browsers} people with a browser can take part')
+            say(f'  no goal has api steps: only the {browsers + phones} people with a browser or phone can take part')
         elif not any(g.steps for g in self.target.goals.values()) and browsers:
             say('  no goal has screen steps: people in browsers only look around')
         for p in self.cast:
@@ -395,6 +446,10 @@ class WebWorld(World):
     def stop(self):
         super().stop()
         self.end_process()
+        if self.devices:
+            from . import android
+            android.finish(self.devices)
+            self.devices = []
 
     # -- The log ------------------------------------------------------------
 
@@ -482,7 +537,7 @@ class WebWorld(World):
                 s = sittings.get(p.number)
                 if not s:
                     # Counted as their last sitting, so that can be replayed.
-                    s = sittings[p.number] = WebSitting(self, p, 1 if p.browser else p.sessions)
+                    s = sittings[p.number] = WebSitting(self, p, 1 if p.browser or getattr(p, 'android', False) else p.sessions)
                     await s.__aenter__()
                     s.calm = True
                     await s.sign_in()
@@ -715,7 +770,7 @@ class WebScreen(Screen):
         self.rec.pages[page] += 1
         self.rec.timing(f'app: {self.where}', ms)
         self.log(f'opens {page}', ms=ms)
-        if ms > s.cfg['slow_ms']['page']:
+        if ms > s.cfg['slow_ms']['page'] and not s.cfg.get('browser_slow_ms'):  # slowed down on purpose, to watch
             await self.problem('performance', f'Opening {self.where} is slow', expected=f'under {s.cfg["slow_ms"]["page"]} ms', actual=f'{ms:.0f} ms')
         await self.look_over(f'opening {self.where}')
         await self.discover()

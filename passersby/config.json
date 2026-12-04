@@ -13,6 +13,10 @@
   "browser_people": 45,
   "browser_session_seconds": 90,
   "browser": "",
+  "show_browsers": false,
+  "browser_slow_ms": 0,
+  "android_people": 12,
+  "android_session_seconds": 120,
   "roles": {
     "user": 1.0
   },

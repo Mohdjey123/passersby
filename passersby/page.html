@@ -23,10 +23,22 @@ th { position:sticky; top:0; background:var(--surface); color:var(--ink2); font-
 .bar { display:block; height:8px; border-radius:0 4px 4px 0; background:var(--series); min-width:2px }
 svg { width:100%; height:170px; display:block } .tip { position:fixed; pointer-events:none; background:var(--surface); border:1px solid var(--axis); border-radius:6px; padding:5px 9px; font-size:12.5px; display:none }
 details summary { cursor:pointer; padding:4px 0; color:var(--ink2) } .state { color:var(--ink2) } a { color:var(--series) }
+.controls { display:flex; flex-wrap:wrap; gap:8px; margin:6px 0 10px } .controls input, .controls select, .close { font:inherit; color:var(--ink); background:var(--surface); border:1px solid var(--axis); border-radius:6px; padding:5px 9px }
+.controls input { min-width:240px }
+#who { position:fixed; top:0; right:0; bottom:0; width:min(780px, 100%); background:var(--page); border-left:1px solid var(--axis); box-shadow:-8px 0 24px rgb(0 0 0 / .12); overflow:auto; padding:18px 18px 48px; display:none }
+#who.open { display:block } #who h2 { margin:0; font-size:18px } #who h3 { font-size:14px; margin:22px 0 6px }
+.head { display:flex; justify-content:space-between; align-items:start; gap:12px } .close { cursor:pointer }
+.ok { color:var(--good) } .wrong { color:var(--critical); font-weight:600 } .slip { color:var(--ink2); font-style:italic } .dim { color:var(--muted) }
+tr.bad td { background:color-mix(in srgb, var(--critical) 8%, transparent) }
 </style>
 </head>
 <body>
-<main id="main"><h1 id="app">Passersby</h1><p id="state" class="state">Waiting for the first numbers…</p><div id="body"></div></main>
+<main id="main"><h1 id="app">Passersby</h1><p id="state" class="state">Waiting for the first numbers…</p><div id="body"></div>
+<section id="crowd"><h2>People</h2><p>What each person is doing, or did. Choose one to see every step.</p>
+<div class="controls"><input id="find" type="search" placeholder="Name, person, goal or step" aria-label="Find a person"><select id="only" aria-label="Show">
+<option value="">Everyone who came</option><option value="using it">Using it now</option><option value="wrong">Something went wrong for them</option><option value="left">Gave up or failed</option><option value="all">Also those not here</option></select></div>
+<div id="people"><p>Waiting…</p></div></section></main>
+<aside id="who" aria-label="One person"></aside>
 <div class="tip" id="tip"></div>
 <script>
 const given = /*DATA*/null
@@ -72,11 +84,11 @@ function draw(d, live) {
     $('div', { class: 'tiles' }, tile('Simulated people', p['simulated population']), tile('Accounts', p['registered accounts']), tile('Using it now', p['using it now']), tile('Most at the same time', p['most at the same time']),
       tile('Sittings completed', s.completed), tile('Sittings abandoned', s.abandoned), tile('Sittings failed', s.failed), tile('Workflows done', w.successful),
       tile('Different problems', d.problems.different), tile('Critical problems', by.critical || 0), tile('Average answer (ms)', t.average), tile('P95 (ms)', t.p95), tile('P99 (ms)', t.p99), tile('Requests', d.requests)),
-    $('p', { style: 'margin-top:10px' }, `${num(p['simulated population'])} people exist; at most ${num(p['most at the same time'])} of them used the app at the same moment, with up to ${num(p['most requests under way at once'])} requests under way at once. ${num(p['in real browsers'])} use the app in a real browser, the others over its API.`),
+    $('p', { style: 'margin-top:10px' }, `${num(p['simulated population'])} people exist; at most ${num(p['most at the same time'])} of them used the app at the same moment, with up to ${num(p['most requests under way at once'])} requests under way at once. ${num(p['in real browsers'])} use the app in a real browser` + (p['on Android'] ? `, ${num(p['on Android'])} on an Android phone` : '') + ', the others over its API.'),
     d['simulation errors'] ? $('p', {}, `${d['simulation errors']} sittings ended in a mistake of the simulation itself (simulation-errors.json). They are not problems of the app.`) : null,
     $('h2', {}, 'Problems'),
     $('p', {}, 'The same problem is counted once. Mistakes people made on purpose are not in this list, only what the app did wrong.'),
-    table(d.issues, ['severity', 'feature', 'title', 'kind', 'times', 'people', 'experience', 'status', 'expected', 'actual', 'sessions'].filter(c => c !== 'status' || d.history), { severity, title: link }),
+    table(d.issues, ['severity', 'feature', 'title', 'kind', 'times', 'people', 'experience', 'status', 'expected', 'actual', 'sessions'].filter(c => c !== 'status' || d.history), { severity, title: link, sessions: v => live ? sittingLinks(v) : show(v) }),
     $('div', { class: 'two' }, $('div', {}, $('h2', {}, 'By severity'), bars(by, 'severity')), $('div', {}, $('h2', {}, 'By part of the app'), bars(d.problems['by feature'], 'part'))),
     $('div', { class: 'two' }, $('div', {}, $('h2', {}, 'People in the app'), $('div', { class: 'card' }, line(d.samples, 'active', 'people'))), d.samples.some(x => x.memory_mb) ? $('div', {}, $('h2', {}, 'Memory of the service (MB)'), $('div', { class: 'card' }, line(d.samples.filter(x => x.memory_mb), 'memory_mb', 'MB'))) : null),
     $('div', { class: 'two' }, $('div', {}, $('h2', {}, 'Most common mistakes'), table(d.slips)), $('div', {}, $('h2', {}, 'Workflows, the most troubled first'), table(d.goals))),
@@ -92,8 +104,85 @@ function draw(d, live) {
   document.getElementById('body').replaceChildren(body)
   document.querySelectorAll('.scroll').forEach((x, i) => { x.scrollTop = boxes[i] || 0 }); scrollTo(0, y)
 }
-if (given) draw(given, false)
-else { const tick = async () => { try { const r = await fetch('/data.json' + location.search); if (r.ok) draw(await r.json(), true) } catch { document.getElementById('state').textContent = 'The dashboard is not running any more.' } setTimeout(tick, 2000) }; tick() }
+// -- Each person -------------------------------------------------------------
+let latest = null, crowd = null
+const params = new URLSearchParams(location.search)
+const ask = (what, more = {}) => `/${what}.json?` + new URLSearchParams({ ...(params.get('run') ? { run: params.get('run') } : latest ? { run: latest.run } : {}), ...more })
+const personOf = sitting => String(sitting).replace(/-s\d+$/, '')
+const sittingLinks = v => $('span', {}, ...(v || []).map((s, i) => [i ? ', ' : '', $('a', { href: '#person=' + personOf(s) }, s)]))
+const outcome = e => e == null ? $('span', { class: 'dim' }, 'still going') : $('span', { class: e === 'completed' ? 'ok' : e === 'abandoned' ? 'slip' : e === 'run over' ? 'dim' : 'wrong' }, e)
+const SLIPS = { typo: 'typo', wrong_password: 'wrong password', repeated_wrong_password: 'wrong password again', missing_field: 'left a field empty', double_submit: 'clicked twice', repeat: 'did it again', wrong_button: 'wrong button', premature_click: 'clicked too early', bad_characters: 'odd characters', too_long: 'too much text', odd_text: 'odd text', invalid_upload: 'wrong kind of file', interrupted_upload: 'upload broken off', wrong_place: 'went to the wrong place', wrong_value: 'wrong value', accidental_cancel: 'cancelled by accident', refresh: 'reloaded', go_back: 'pressed Back', walk_away: 'walked away', stale_item: 'used something already gone' }
+
+function drawCrowd() {
+  const box = document.getElementById('people')
+  if (!crowd) return
+  const find = document.getElementById('find').value.trim().toLowerCase(), only = document.getElementById('only').value
+  const order = { 'using it': 0, failed: 1, 'simulation error': 1, abandoned: 2, completed: 3, 'not here': 4 }
+  const rows = crowd.people.filter(p => only === 'all' || p.now !== 'not here')
+    .filter(p => !only || only === 'all' || (only === 'wrong' ? p['went wrong'] > 0 : only === 'left' ? ['failed', 'abandoned', 'simulation error'].includes(p.now) : p.now === only))
+    .filter(p => !find || [p.person, p.name, p.goal, p['last step'], p.experience, p.how].some(x => x && String(x).toLowerCase().includes(find)))
+    .sort((a, b) => (order[a.now] ?? 3) - (order[b.now] ?? 3) || (b['last seen (s)'] ?? -1) - (a['last seen (s)'] ?? -1) || a.person.localeCompare(b.person))
+  const held = box.querySelector('.scroll')?.scrollTop || 0
+  const shown = rows.slice(0, 500)
+  box.replaceChildren($('p', { class: 'dim' }, `${num(rows.length)} of ${num(crowd.people.length)} people` + (rows.length > shown.length ? `, the first ${shown.length} shown; narrow it down to see others` : '')),
+    shown.length ? table(shown, ['name', 'person', 'now', 'experience', 'how', 'sittings', 'steps', 'slips', 'went wrong', 'goal', 'last step', 'last seen (s)'],
+      { name: (v, r) => $('a', { href: '#person=' + r.person }, v || r.person), now: v => v === 'using it' ? $('b', {}, v) : v === 'not here' ? $('span', { class: 'dim' }, v) : outcome(v), 'went wrong': v => v ? $('span', { class: 'wrong' }, num(v)) : '0' }) : $('p', {}, 'Nobody.'))
+  const s = box.querySelector('.scroll'); if (s) s.scrollTop = held
+}
+async function loadCrowd() {
+  try { const r = await fetch(ask('people')); if (r.ok) { crowd = await r.json(); drawCrowd() } } catch {}
+}
+
+let shownPerson = null
+async function drawPerson(force) {
+  const panel = document.getElementById('who'), m = location.hash.match(/^#person=([\w.-]+)$/)
+  if (!m) { panel.classList.remove('open'); shownPerson = null; return }
+  const who = m[1]
+  let d
+  try { const r = await fetch(ask('person', { person: who })); if (!r.ok) { panel.replaceChildren(closer(), $('p', {}, `Nobody called ${who} in this run.`)); panel.classList.add('open'); return } d = await r.json() } catch { return }
+  const again = shownPerson === who && !force, atEnd = panel.scrollTop + panel.clientHeight >= panel.scrollHeight - 40, held = panel.scrollTop
+  const a = d.about || {}, mine = new Set(d.sittings.map(s => s.sitting))
+  const facts = [a.username && `signs in as ${a.username}`, a.role, a.experience && `${a.experience} experience`, a.browser ? `in a browser on a ${a.device}` : a.android ? `with the app on an Android ${a.device}` : 'over the API', a.navigation && `finds the way by ${a.navigation}`].filter(Boolean)
+  const traits = ['skill', 'patience', 'attention', 'curiosity', 'caution', 'persistence'].filter(k => a[k] != null).map(k => `${k} ${Math.round(a[k] * 100)}%`)
+  const issues = (latest?.issues || []).filter(i => (i.sessions || []).some(s => mine.has(s)))
+  const bySitting = {}
+  for (const st of d.steps) (bySitting[st.sitting] ||= []).push(st)
+  const step = st => {
+    const result = st.ok === false ? $('span', { class: 'wrong' }, 'went wrong') : $('span', { class: 'ok' }, 'fine')
+    const told = [st.status != null && `answer ${st.status}` + (st.expected ? `, expected ${st.expected}` : ''), st.message, st.error && `error ${st.error}`].filter(Boolean).join(' · ')
+    return $('tr', st.ok === false ? { class: 'bad' } : {}, $('td', { class: 'n' }, `${st.at} s`), $('td', {}, st.goal || ''),
+      $('td', {}, st.action || '', st.request && st.request !== st.action ? $('div', { class: 'dim' }, st.request) : null, st.input ? $('div', { class: 'dim' }, show(st.input)) : null),
+      $('td', {}, result, told ? $('div', { class: 'dim' }, told) : null, st.slip ? $('div', { class: 'slip' }, 'on purpose: ' + (SLIPS[st.slip] || st.slip)) : null),
+      $('td', { class: 'n' }, st.ms != null ? `${num(st.ms)} ms` : ''))
+  }
+  panel.replaceChildren(...[
+    $('div', { class: 'head' }, $('div', {}, $('h2', {}, a.name || who), $('p', {}, `${who} · ${facts.join(' · ')}`), traits.length ? $('p', { class: 'dim' }, traits.join(', ') + (a.typing_cpm ? `, types ${a.typing_cpm} characters a minute` : '') + (a.interests?.length ? `. ${a.interests.join(', ')}` : '')) : null), closer()),
+    issues.length ? $('div', {}, $('h3', {}, 'Problems they ran into'), ...issues.map(i => $('p', {}, severity(i.severity), ' ', i.title, ...(i.evidence || []).map((x, n) => $('a', { href: `/runs/${d.run}/${x}`, style: 'margin-left:6px' }, `evidence ${n + 1}`))))) : null,
+    d['left out'] ? $('p', { class: 'dim' }, `The first ${num(d['left out'])} steps are left out; these are the newest ${num(d.steps.length)}.`) : null,
+    d.sittings.length ? null : $('p', {}, 'They have not come yet, or do not come in this run.'),
+    ...d.sittings.map((s, n) => $('div', {},
+      $('h3', {}, `Sitting ${n + 1} `, $('span', { class: 'dim' }, `(${s.sitting}) `), outcome(s.ended), s.why ? $('span', { class: 'dim' }, `: ${s.why}`) : null),
+      bySitting[s.sitting] ? $('div', { class: 'scroll', style: 'max-height:none' }, $('table', {}, $('thead', {}, $('tr', {}, ['when', 'goal', 'what they did', 'what happened', ''].map((c, i) => $('th', i === 0 || i === 4 ? { class: 'n' } : {}, c)))), $('tbody', {}, bySitting[s.sitting].map(step))))
+        : $('p', { class: 'dim' }, 'No steps written down.')))].filter(x => x != null))
+  panel.classList.add('open')
+  if (!again) { panel.scrollTop = 0; panel.focus?.() } else panel.scrollTop = atEnd ? panel.scrollHeight : held
+  shownPerson = who
+}
+const closer = () => $('button', { class: 'close', onclick: () => { history.pushState(null, '', location.pathname + location.search); drawPerson() } }, 'Close')
+
+if (given) {
+  draw(given, false)
+  document.getElementById('crowd').replaceChildren($('h2', {}, 'People'), $('p', {}, `What each person did is in the dashboard: python -m passersby dashboard, then open http://127.0.0.1:47811/?run=${given.run}`))
+} else {
+  const tick = async () => { try { const r = await fetch('/data.json' + location.search); if (r.ok) { latest = await r.json(); draw(latest, true) } } catch { document.getElementById('state').textContent = 'The dashboard is not running any more.' } setTimeout(tick, 2000) }
+  // A finished run does not change any more.
+  const follow = async () => { const going = latest?.phase !== 'done'; if (going || !crowd) await loadCrowd(); if (shownPerson && going) await drawPerson(); setTimeout(follow, 2000) }
+  tick().then(() => { follow(); drawPerson(true) })
+  document.getElementById('find').oninput = drawCrowd
+  document.getElementById('only').onchange = drawCrowd
+  addEventListener('hashchange', () => drawPerson(true))
+  addEventListener('keydown', e => { if (e.key === 'Escape' && shownPerson) document.querySelector('#who .close')?.click() })
+}
 </script>
 </body>
 </html>

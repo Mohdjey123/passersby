@@ -30,20 +30,29 @@ def go(coro):
 def run(args) -> int:
     target = targets.load(args.app)
     cfg = config.load(args.profile, args.config, {
-        'people': args.people, 'seed': args.seed, 'concurrent': args.concurrent, 'browsers': args.browsers, 'browser_people': args.browser_people,
-        'mistake_scale': args.mistakes, 'time_scale': args.time_scale, 'minimum_minutes': args.minutes, 'keep_world': args.keep or None, 'allow_hosts': args.allow_host or None}, target)
+        'people': args.people, 'seed': args.seed, 'concurrent': args.concurrent, 'browsers': args.browsers, 'browser_people': args.browser_people, 'android_people': args.android_people,
+        'mistake_scale': args.mistakes, 'time_scale': args.time_scale, 'minimum_minutes': args.minutes, 'keep_world': args.keep or None, 'allow_hosts': args.allow_host or None,
+        **watching(args)}, target)
     cfg['app'] = target.spec
     name = stamp(f'{target.key}-{args.profile}')
     out = config.OUT / name
     if args.dashboard is not None:
         dashboard.serve(args.dashboard, wait=False)
-    say(f'run {name}: {cfg["people"]} people, at most {cfg["concurrent"]} at once over the API, {cfg["browsers"]} browsers, seed {cfg["seed"]}')
+    say(f'run {name}: {cfg["people"]} people, at most {cfg["concurrent"]} at once over the API, {cfg["browsers"] if target.web else 0} browsers'
+        + (f', {cfg["android_people"]} on Android' if target.android else '') + f', seed {cfg["seed"]}')
     data = go(engine.simulate(target, cfg, out, name, say=say))
     print(report.text(data, out))
     if args.replay:
-        replay_run(out, 3)
+        replay_run(out, 3, show=watching(args))
     serious = sum(data['problems']['by severity'].get(s, 0) for s in ('critical', 'high'))
     return 2 if data['sittings']['simulation error'] else 1 if serious else 0
+
+
+def watching(args) -> dict:
+    """Browser windows on the screen, slowed down enough to follow, unless
+    another speed is given."""
+    slow = args.slow_ms if args.slow_ms is not None else 300 if args.show_browsers else None
+    return {'show_browsers': args.show_browsers or None, 'browser_slow_ms': slow}
 
 
 def find(run_name: str | None) -> Path:
@@ -60,7 +69,7 @@ def sitting(text: str) -> tuple[int, int]:
     return int(m[1]), int(m[2])
 
 
-def replay_one(out: Path, which: str) -> dict:
+def replay_one(out: Path, which: str, show: dict | None = None) -> dict:
     """The same person, making the same choices, alone in a fresh copy of the app
     (when Passersby can start one).
     Everything they did before that sitting is done again first."""
@@ -68,9 +77,9 @@ def replay_one(out: Path, which: str) -> dict:
     number, n = sitting(which)
     target = targets.load(cfg['app'])
     people = make_people(cfg, cfg['seed'], target)
-    cfg = {**cfg, 'profile': 'replay', 'concurrent': 1, 'time_scale': min(cfg['time_scale'], 0.005)}
-    if people[number].browser:
-        cfg.update(browsers=1)
+    cfg = {**cfg, 'profile': 'replay', 'concurrent': 1, 'time_scale': min(cfg['time_scale'], 0.005), **{k: v for k, v in (show or {}).items() if v is not None}}
+    if people[number].browser or people[number].android:
+        cfg.update(browsers=1 if people[number].browser else 0)
         people = [p if p.number == number else _not_browser(p) for p in people]
         only = {(number, 0)}
     else:
@@ -81,11 +90,11 @@ def replay_one(out: Path, which: str) -> dict:
 
 
 def _not_browser(p):
-    p.browser = False
+    p.browser = p.android = False
     return p
 
 
-def replay_run(out: Path, most: int, which: list[str] | None = None) -> int:
+def replay_run(out: Path, most: int, which: list[str] | None = None, show: dict | None = None) -> int:
     """Plays sittings with problems again, and says which problems come back."""
     issues = json.loads((out / 'issues.json').read_text(encoding='utf-8'))
     results, back = [], 0
@@ -98,7 +107,7 @@ def replay_run(out: Path, most: int, which: list[str] | None = None) -> int:
     titles = {i['id']: f'{i["feature"]}: {i["title"]}' for i in issues}
     for s, wanted in list(todo.items())[:most]:
         say(f'playing {s} again, alone')
-        data = replay_one(out, s)
+        data = replay_one(out, s, show)
         found = {i['id'] for i in data['issues']}
         for w in sorted(wanted):
             again = w in found
@@ -113,7 +122,7 @@ def replay_run(out: Path, most: int, which: list[str] | None = None) -> int:
 
 
 def replay(args) -> int:
-    return replay_run(find(args.run), args.most, args.sitting)
+    return replay_run(find(args.run), args.most, args.sitting, watching(args))
 
 
 def show(args) -> int:
@@ -170,6 +179,7 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument('--seed', type=int)
     r.add_argument('--browsers', type=int)
     r.add_argument('--browser-people', type=int)
+    r.add_argument('--android-people', type=int, help='people with an Android phone, when the app has [android]')
     r.add_argument('--mistakes', type=float, help='0 = nobody makes mistakes, 1 = normal, 2 = twice as many')
     r.add_argument('--time-scale', type=float, help='1 = real time, 0.02 = fifty times faster')
     r.add_argument('--minutes', type=float, help='spread the sittings over at least this long')
@@ -177,11 +187,15 @@ def main(argv: list[str] | None = None) -> int:
     r.add_argument('--dashboard', type=int, nargs='?', const=47811, help='show the live dashboard on this port')
     r.add_argument('--replay', action='store_true', help='play sittings with problems again afterwards')
     r.add_argument('--keep', action='store_true', help='keep what the run made in its own folder')
+    r.add_argument('--show-browsers', action='store_true', help='open the browsers on the screen, slowed down to follow')
+    r.add_argument('--slow-ms', type=int, help='pause before each browser action, in ms (300 with --show-browsers)')
     r.set_defaults(fn=run)
     p = sub.add_parser('replay', help='play sittings of an earlier run again, alone')
     p.add_argument('sitting', nargs='*', help='such as p00042-s1; without any: those with problems')
     p.add_argument('--run', help='the newest one when left out')
     p.add_argument('--most', type=int, default=5)
+    p.add_argument('--show-browsers', action='store_true', help='watch it in a browser on the screen')
+    p.add_argument('--slow-ms', type=int, help='pause before each browser action, in ms (300 with --show-browsers)')
     p.set_defaults(fn=replay)
     d = sub.add_parser('dashboard', help='show the newest run, live or finished')
     d.add_argument('--port', type=int, default=47811)

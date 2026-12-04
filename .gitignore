@@ -1,5 +1,6 @@
 /out/
 /targets/
+examples/android-notes/build/
 __pycache__/
 .pytest_cache/
 *.egg-info/

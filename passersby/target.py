@@ -55,6 +55,8 @@ class Target:
     settings: dict = {}              # its own settings and defaults, over config.json
     skilled_roles: tuple = ()        # roles newcomers seldom have
     fiddly_on_phones: tuple = ()     # areas people avoid on a phone
+    android: dict | None = None      # the [android] settings, for apps on phones
+    web = True                       # has pages for browsers
 
     def __init__(self):
         self.goals = Goals()
@@ -68,6 +70,10 @@ class Target:
 
     def allowed(self, person: Person, goal) -> bool:
         return not goal.needs or person.role in goal.needs
+
+    def android_steps(self, goal) -> list:
+        """The steps of a goal for people with an Android phone."""
+        return []
 
     def has_goals(self, person: Person) -> bool:
         return any(self.allowed(person, g) for g in self.goals.values())

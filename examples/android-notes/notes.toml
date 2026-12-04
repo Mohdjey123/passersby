@@ -1,0 +1,50 @@
+# Passersby in the Android notes app next to this file. Build it once:
+#   python examples/android-notes/build.py
+#   python -m passersby run examples/android-notes/notes.toml --profile smoke
+# An emulator is started when no phone or emulator is connected.
+# With planted_bugs = "off" the app has none of its eight planted bugs.
+name = "Android notes"
+
+[android]
+package = "app.passersby.notes"
+apk = "build/notes.apk"
+extras = { planted_bugs = "on" }
+
+[[goals]]
+name = "write a note"
+area = "writing"
+weight = 3
+steps = [
+  'type "{note}" into "Title"',
+  'choose "Green" in "Colour"',
+  'click "Add"',
+  'see once "{note} (Green)"',
+  'reload',
+  'see "{note} (Green)"',
+]
+mistakes = [{ field = "Title", text = "", see = "Please write a title" }]
+
+[[goals]]
+name = "find a note"
+area = "reading"
+steps = [
+  'type "{note}" into "Title"',
+  'click "Add"',
+  'type "{note}" into "Search"',
+  'click "Find"',
+  'see "{note}"',
+]
+
+[[goals]]
+name = "delete a note"
+area = "writing"
+steps = [
+  'type "{word}" into "Title"',
+  'click "Add"',
+  'type "{note}" into "Title"',
+  'click "Add"',
+  'see "{note}"',
+  'click "Delete" next to "{note}"',
+  'do not see "{note}"',
+  'see "{word}"',
+]

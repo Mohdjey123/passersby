@@ -10,7 +10,7 @@ import time
 import traceback
 from pathlib import Path
 
-from . import browser, goals, report
+from . import android, browser, goals, report
 from .config import RUNNING
 from .hands import Blocked, GaveUp
 from .issues import Issues
@@ -108,7 +108,7 @@ async def run_people(world: World, people: list[Person], plan=None):
     cfg, rec = world.cfg, world.rec
     gate = asyncio.Semaphore(cfg['concurrent'])
     locks = {p.number: asyncio.Lock() for p in people}
-    plan = plan if plan is not None else timetable([p for p in people if not p.browser and world.target.has_goals(p)], cfg, world.seed)
+    plan = plan if plan is not None else timetable([p for p in people if not p.browser and not p.android and world.target.has_goals(p)], cfg, world.seed)
     start = time.time()
 
     async def visit(at, p, n):
@@ -118,10 +118,13 @@ async def run_people(world: World, people: list[Person], plan=None):
             if world.alive():
                 await sit_down(world, p, n)
     rec.phase = 'people are using the app'
-    rec.planned = len(plan) + sum(p.browser for p in people)
+    phones = [p for p in people if p.android] if getattr(world, 'devices', None) else []
+    rec.planned = len(plan) + sum(p.browser for p in people) + len(phones)
     jobs = [asyncio.create_task(visit(*x)) for x in plan]
     if cfg['browsers'] and any(p.browser for p in people):
         jobs.append(asyncio.create_task(browser.run(world, [p for p in people if p.browser])))
+    if phones:
+        jobs.append(asyncio.create_task(android.run(world, phones)))
     try:
         await asyncio.gather(*jobs)
     except BaseException:
@@ -142,7 +145,8 @@ async def simulate(target: Target, cfg: dict, final: Path, run: str, only: set[t
     rec, issues = Recorder(out, run), Issues(out, run)
     world = target.world(cfg, seed, everyone, rec, issues, run)
     if only is not None:
-        plan = sorted(((0.0, p, n) for p in everyone for (i, n) in only if i == p.number), key=lambda x: (x[1].number, x[2]))
+        # Somebody with a phone sits at the phone only, not over the API as well.
+        plan = sorted(((0.0, p, n) for p in everyone for (i, n) in only if i == p.number and not p.android), key=lambda x: (x[1].number, x[2]))
         # Accounts for those people and their friends are enough.
         needed = {i for i, _ in only} | {f for p in everyone for i, _ in only if i == p.number for f in p.friends}
         world.cast = [p for p in everyone if p.number in needed]
