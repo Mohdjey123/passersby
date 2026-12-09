@@ -1,0 +1,15 @@
+:root{
+  --pb-ink:#151914;
+  --pb-paper:#F4F0E6;
+  --pb-paper-2:#FBF8F0;
+  --pb-signal:#FF5A36;
+  --pb-field:#B9C4B2;
+  --pb-graphite:#4A4F47;
+  --pb-line:#D8D2C4;
+  --pb-font-display:"Franklin Gothic Medium","Libre Franklin",Arial,sans-serif;
+  --pb-font-mono:"Cascadia Mono","IBM Plex Mono",Consolas,monospace;
+  --pb-font-body:"Segoe UI Variable Text","Segoe UI",Inter,sans-serif;
+  --pb-space-1:4px;--pb-space-2:8px;--pb-space-3:16px;--pb-space-4:24px;--pb-space-5:40px;--pb-space-6:64px;--pb-space-7:96px;
+  --pb-duration:900ms;
+  --pb-ease:cubic-bezier(.2,.7,.2,1);
+}

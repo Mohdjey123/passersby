@@ -1,4 +1,11 @@
-# Passersby
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="brand/logos/passersby-primary-reverse.svg">
+    <img src="brand/logos/passersby-primary.svg" alt="Passersby" width="340">
+  </picture>
+</h1>
+
+**A crowd in your software.** · [Website](https://mohdjey123.github.io/passersby/) · [Brand](brand/)
 
 Made-up people who use your app. They have names, moods, habits and different
 amounts of patience. They sign in, do what they came for, mistype, click twice,

@@ -1,0 +1,388 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Passersby: a crowd in your software</title>
+<meta name="description" content="Simulated people use your web app, API or Android app the way real people would: they mistype, tap twice, lose patience. Passersby checks what the app did and reports what went wrong, with evidence.">
+<meta name="theme-color" content="#151914">
+<link rel="icon" href="assets/passersby-favicon.svg" type="image/svg+xml">
+<link rel="icon" href="assets/passersby-favicon-32.png" sizes="32x32" type="image/png">
+<link rel="apple-touch-icon" href="assets/passersby-app-icon-256.png">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Passersby: a crowd in your software">
+<meta property="og:description" content="Simulated users. Real mistakes. A report with evidence.">
+<meta property="og:url" content="https://mohdjey123.github.io/passersby/">
+<meta property="og:image" content="https://mohdjey123.github.io/passersby/assets/github-1280x640.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Libre+Franklin:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root {
+  --ink:#151914; --paper:#F4F0E6; --paper-2:#FBF8F0; --signal:#FF5A36; --field:#B9C4B2; --graphite:#4A4F47; --line:#D8D2C4;
+  --display:"Franklin Gothic Medium","Libre Franklin",Arial,sans-serif;
+  --mono:"Cascadia Mono","IBM Plex Mono",Consolas,monospace;
+  --body:"Segoe UI Variable Text","Segoe UI",Inter,system-ui,sans-serif;
+  --ease:cubic-bezier(.2,.7,.2,1);
+}
+* { box-sizing:border-box }
+html { scroll-behavior:smooth }
+body { margin:0; background:var(--paper); color:var(--ink); font:17px/1.6 var(--body); -webkit-font-smoothing:antialiased }
+a { color:inherit }
+.wrap { max-width:1120px; margin:0 auto; padding:0 28px }
+.label { font:500 12px/1.4 var(--mono); letter-spacing:.08em; text-transform:uppercase; color:var(--graphite) }
+h1, h2, h3 { font-family:var(--display); font-weight:500; letter-spacing:-.035em; line-height:1.02; margin:0 }
+h2 { font-size:clamp(34px, 5vw, 56px); margin:14px 0 18px }
+h3 { font-size:24px; letter-spacing:-.02em; margin:0 0 8px }
+p { margin:0 0 14px }
+code, pre { font-family:var(--mono) }
+p code, li code, .step code { font-size:.86em; overflow-wrap:anywhere }
+:focus-visible { outline:3px solid var(--signal); outline-offset:3px }
+
+/* Ink parts */
+.ink { background:var(--ink) radial-gradient(circle, rgba(244,240,230,.09) 1px, transparent 1.3px) 0 0/18px 18px; color:var(--paper) }
+.ink .label { color:var(--field) }
+
+/* Top */
+header.top { position:sticky; top:0; z-index:5; background:var(--ink); border-bottom:1px solid #2a2f28 }
+header.top .wrap { display:flex; align-items:center; justify-content:space-between; height:68px }
+header.top img { height:38px; display:block; margin-left:-8px }
+nav { display:flex; gap:26px; align-items:center }
+nav a { color:var(--paper); text-decoration:none; font:500 13px var(--mono); letter-spacing:.06em; text-transform:uppercase; opacity:.82 }
+nav a:hover { opacity:1; color:var(--signal) }
+nav a.gh { opacity:1; border:1px solid rgba(244,240,230,.35); padding:7px 12px }
+
+/* Hero */
+.hero { padding:96px 0 88px; overflow:hidden }
+.hero .wrap { display:grid; grid-template-columns:1.25fr .75fr; gap:48px; align-items:center }
+.hero h1 { font-size:clamp(52px, 8.4vw, 104px); margin:20px 0 26px; color:var(--paper) }
+.hero .lede { font-size:20px; max-width:560px; color:#dcd8cd }
+.buttons { display:flex; gap:14px; flex-wrap:wrap; margin-top:34px }
+.btn { display:inline-block; padding:14px 22px; font:500 14px var(--mono); letter-spacing:.06em; text-transform:uppercase; text-decoration:none; border:1px solid var(--paper) }
+.btn.go { background:var(--signal); border-color:var(--signal); color:var(--ink) }
+.btn.go:hover { background:var(--paper); border-color:var(--paper) }
+.btn.quiet { color:var(--paper) }
+.btn.quiet:hover { background:var(--paper); color:var(--ink) }
+.mark { width:100%; max-width:360px; justify-self:end; display:block }
+.mark .stem { stroke-dasharray:1; stroke-dashoffset:1; animation:draw 600ms var(--ease) 200ms forwards }
+.mark .trace { stroke-dasharray:1; stroke-dashoffset:1; animation:draw 300ms var(--ease) 800ms forwards }
+.mark .dot { opacity:0; animation:land 1ms linear 1100ms forwards }
+@keyframes draw { to { stroke-dashoffset:0 } }
+@keyframes land { to { opacity:1 } }
+.meta { margin-top:56px; display:flex; gap:28px; flex-wrap:wrap }
+
+/* Sections */
+section { padding:96px 0 }
+section.paper2 { background:var(--paper-2); border-top:1px solid var(--line); border-bottom:1px solid var(--line) }
+.intro { display:grid; grid-template-columns:1fr 1fr; gap:64px; align-items:end }
+.intro p { font-size:19px }
+.facts { display:grid; grid-template-columns:repeat(3, 1fr); border-top:2px solid var(--ink); margin-top:56px }
+.facts div { padding:22px 24px 0 0 }
+.facts strong { display:block; font:500 40px/1 var(--display); letter-spacing:-.03em; margin-bottom:10px }
+.facts span { color:var(--graphite); font-size:16px }
+
+.two { display:grid; grid-template-columns:1fr 1fr; gap:56px; margin-top:40px }
+ul.plain { list-style:none; padding:0; margin:0 }
+ul.plain li { padding:12px 0; border-bottom:1px solid var(--line) }
+ul.plain li b { font-weight:600 }
+.tags { display:flex; flex-wrap:wrap; gap:8px; margin-top:6px }
+.tag { font:500 12px var(--mono); letter-spacing:.06em; text-transform:uppercase; border:1px solid var(--ink); padding:6px 9px }
+.tag.hit { background:var(--signal); border-color:var(--signal); color:var(--ink) }
+
+.ways { display:grid; grid-template-columns:repeat(3, 1fr); gap:20px; margin-top:44px }
+.way { background:var(--paper-2); border:1px solid var(--line); padding:28px }
+.way .n { font:500 13px var(--mono); color:var(--signal); letter-spacing:.08em; text-transform:uppercase }
+.way h3 { margin-top:18px }
+.way p { color:var(--graphite); font-size:16px }
+.way code { font-size:13px; background:var(--paper); border:1px solid var(--line); padding:1px 5px }
+
+/* Terminal */
+.term { background:var(--ink); color:#e6e2d6; border-top:4px solid var(--signal); margin-top:44px; overflow:auto }
+.term .bar { display:flex; justify-content:space-between; gap:16px; padding:14px 22px; border-bottom:1px solid #2a2f28; font:500 12px var(--mono); letter-spacing:.08em; text-transform:uppercase; color:var(--field) }
+.term pre { margin:0; padding:22px; font-size:13.5px; line-height:1.75; white-space:pre }
+.term .c { color:#ff8a6e } .term .h { color:var(--signal) } .term .m { color:var(--field) } .term .d { color:#8b9185 }
+
+.checks { display:grid; grid-template-columns:repeat(4, 1fr); gap:0; margin-top:44px; border-top:1px solid var(--ink); border-left:1px solid var(--line) }
+.checks div { padding:20px 18px; border-right:1px solid var(--line); border-bottom:1px solid var(--line); font-size:16px }
+.checks div::before { content:""; display:block; width:8px; height:8px; border-radius:50%; background:var(--signal); margin-bottom:14px }
+
+table.files { width:100%; border-collapse:collapse; margin-top:40px; font-size:16px }
+table.files td { padding:14px 12px 14px 0; border-bottom:1px solid var(--line); vertical-align:top }
+table.files td:first-child { font:500 14px var(--mono); white-space:nowrap; width:30% }
+
+.proof { display:grid; grid-template-columns:1fr 1fr; gap:20px; margin-top:44px }
+.proof > div { border:1px solid rgba(244,240,230,.18); padding:30px }
+.proof .big { font:500 76px/1 var(--display); letter-spacing:-.04em; margin:18px 0 12px }
+.proof .big em { font-style:normal; color:var(--signal) }
+.proof p { color:#dcd8cd; font-size:16px }
+
+.steps { counter-reset:s; display:grid; gap:18px; margin-top:40px; max-width:820px }
+.step { display:grid; grid-template-columns:44px minmax(0, 1fr); gap:16px }
+.step::before { counter-increment:s; content:counter(s, decimal-leading-zero); font:500 14px var(--mono); color:var(--signal); padding-top:14px }
+pre.cmd { margin:8px 0 0; background:var(--ink); color:var(--paper); padding:16px 18px; overflow:auto; font-size:14px; line-height:1.6 }
+pre.cmd .d { color:#8b9185 }
+.step p { margin:10px 0 0 }
+
+.safety { display:grid; grid-template-columns:repeat(3, 1fr); gap:28px; margin-top:36px }
+.safety div { border-top:2px solid var(--ink); padding-top:16px; font-size:16px; color:var(--graphite) }
+.safety b { display:block; color:var(--ink); font-weight:600; margin-bottom:6px }
+
+footer { padding:56px 0 64px }
+footer .wrap { display:flex; justify-content:space-between; align-items:flex-end; gap:24px; flex-wrap:wrap }
+footer img { height:44px; display:block; margin-left:-8px }
+footer .links { display:flex; gap:24px; flex-wrap:wrap }
+footer .links a { font:500 13px var(--mono); letter-spacing:.06em; text-transform:uppercase; color:var(--paper); text-decoration:none; opacity:.8 }
+footer .links a:hover { opacity:1; color:var(--signal) }
+footer .label { margin-top:18px }
+
+@media (max-width: 900px) {
+  .hero .wrap, .intro, .two, .proof { grid-template-columns:1fr }
+  .mark { max-width:200px; justify-self:start; order:-1 }
+  .ways, .safety { grid-template-columns:1fr }
+  .checks { grid-template-columns:1fr 1fr }
+  .facts { grid-template-columns:1fr }
+  .intro { gap:12px }
+  .step { grid-template-columns:30px minmax(0, 1fr); gap:10px }
+  table.files td:first-child { white-space:normal; width:38% }
+  nav a:not(.gh) { display:none }
+  section { padding:72px 0 }
+  .hero { padding:64px 0 }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior:auto }
+  .mark .stem, .mark .trace { animation:none; stroke-dashoffset:0 }
+  .mark .dot { animation:none; opacity:1 }
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <a href="#" aria-label="Passersby, to the top"><img src="assets/passersby-primary-reverse.svg" alt="Passersby"></a>
+    <nav aria-label="Sections">
+      <a href="#how">How it works</a>
+      <a href="#catch">What it catches</a>
+      <a href="#try">Try it</a>
+      <a class="gh" href="https://github.com/Mohdjey123/passersby">GitHub</a>
+    </nav>
+  </div>
+</header>
+
+<main>
+<section class="hero ink">
+  <div class="wrap">
+    <div>
+      <div class="label">Simulated users. Real mistakes.</div>
+      <h1>A crowd in your software.</h1>
+      <p class="lede">Made-up people use your app the way real people would. They mistype, tap twice, press Back at the wrong moment, lose patience and come back. Passersby checks what your app did each time and tells you what went wrong, with evidence.</p>
+      <div class="buttons">
+        <a class="btn go" href="#try">Try it</a>
+        <a class="btn quiet" href="https://github.com/Mohdjey123/passersby">View on GitHub</a>
+      </div>
+      <div class="meta label">
+        <span>Python / HTTP</span><span>Playwright</span><span>Android</span><span>Apache 2.0</span>
+      </div>
+    </div>
+    <svg class="mark" viewBox="14 10 78 90" role="img" aria-label="The Passersby mark: a p whose orange trace ends in a dot">
+      <path class="stem" pathLength="1" d="M26 84V30C26 24 31 19 37 19H49C62 19 72 29 72 41C72 53 62 63 49 63H26" fill="none" stroke="#F4F0E6" stroke-width="10" stroke-linecap="round" stroke-linejoin="round"/>
+      <path class="trace" pathLength="1" d="M26 90H46C62 90 80 78 80 62V55" fill="none" stroke="#FF5A36" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle class="dot" cx="80" cy="49" r="5.2" fill="#FF5A36"/>
+    </svg>
+  </div>
+</section>
+
+<section>
+  <div class="wrap">
+    <div class="intro">
+      <div>
+        <div class="label">01 / The idea</div>
+        <h2>Every tester leaves a trace.</h2>
+      </div>
+      <div>
+        <p>Each person has a name, a mood, habits and their own amount of patience. They come for something: to write a note, to find it again, to delete one. On the way they make the slips people make.</p>
+        <p>A slip is not a defect. It becomes a problem only when your app handles it wrongly.</p>
+      </div>
+    </div>
+    <div class="facts">
+      <div><strong>12 to 1,000+</strong><span>people per run. A dozen take a few minutes.</span></div>
+      <div><strong>No AI</strong><span>No accounts and no paid services. Everything runs on your computer.</span></div>
+      <div><strong>Same seed</strong><span>Same people, same choices. Any sitting can be played again.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="paper2" id="how">
+  <div class="wrap">
+    <div class="label">02 / Who they are</div>
+    <h2>People, not scripts.</h2>
+    <div class="two">
+      <ul class="plain">
+        <li><b>Experience and skill</b>: newcomers, regulars and experts.</li>
+        <li><b>Patience, attention and curiosity</b>: some give up, some explore.</li>
+        <li><b>Typing speed and caution</b>: how fast they go, and how often they check.</li>
+        <li><b>A device</b>: a desktop, a tablet or a phone.</li>
+        <li><b>Mood and tiredness</b>: both change during a sitting, and slips follow them.</li>
+      </ul>
+      <div>
+        <p>Goals are plain steps in a <code>.toml</code> file, such as <code>type "{note}" into "Title"</code>, <code>click "Add"</code> and <code>see "{note}"</code>. People pick goals they like, leave some unfinished, and try things nobody wrote down. Some of the slips they make:</p>
+        <div class="tags">
+          <span class="tag">Typos</span><span class="tag">Wrong password</span><span class="tag hit">Double tap</span><span class="tag">Far too much text</span><span class="tag">Back by accident</span><span class="tag">Turns the phone</span><span class="tag">Walks away</span><span class="tag">Reloads</span><span class="tag">Empty fields</span><span class="tag">Odd characters</span>
+        </div>
+      </div>
+    </div>
+
+    <div class="ways">
+      <div class="way">
+        <div class="n">01 / API</div>
+        <h3>Over HTTP</h3>
+        <p>Most people call your app's endpoints directly, many at the same moment, each from an address of their own.</p>
+      </div>
+      <div class="way">
+        <div class="n">02 / Browser</div>
+        <h3>In a real browser</h3>
+        <p>Some open Edge or Chromium through Playwright and use the pages. Hidden by default; <code>--show-browsers</code> lets you watch.</p>
+      </div>
+      <div class="way">
+        <div class="n">03 / Android</div>
+        <h3>On a phone</h3>
+        <p>Some use the real app on a phone or a headless emulator, finding controls by their text, description or hint, as a screen reader does.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="catch">
+  <div class="wrap">
+    <div class="label">03 / What it catches</div>
+    <h2>What went wrong, and who hit it.</h2>
+    <p style="max-width:680px">Many checks need nothing written: they run on every screen and every answer. Your goals add the rest: what should be there after a step, and what should be gone.</p>
+
+    <div class="term" role="img" aria-label="The end of a real run on the Android example: six people found ten problems, two of them critical">
+      <div class="bar"><span>Run / Android notes / seed 11</span><span>6 on Android / 10.9 min</span></div>
+<pre><span class="d">12 simulated people, 6 took part, at most 1 at the same time</span>
+6 of 6 sittings: 6 completed, 0 abandoned, 0 failed, 0 simulation errors
+10 different problems: {'critical': 2, 'high': 4, 'medium': 3, 'low': 1}
+  <span class="c">[critical]</span>   3x  3 people  The app crashes after: a mistake in Title
+  <span class="c">[critical]</span>   1x  1 people  The app crashes after: trying Button: Add
+  <span class="h">[high    ]</span>   2x  1 people  {note} (Green) is not shown after: reload
+  <span class="h">[high    ]</span>   2x  2 people  {note} is still shown after: click Delete next to {note}
+  <span class="h">[high    ]</span>   1x  1 people  {note} (Green) is there more than once after: click Add (after a double tap)
+  <span class="h">[high    ]</span>   1x  1 people  {note} (Green) is not shown after: reload (after a double tap)
+  <span class="m">[medium  ]</span>  37x  6 people  The screen shows "NaN"
+  <span class="m">[medium  ]</span>   6x  4 people  What was typed into Title is lost when the phone is turned
+  <span class="m">[medium  ]</span>   4x  3 people  The app takes long after tapping ImageButton: without a name
+  <span class="d">[low     ]</span>   6x  6 people  A button without a name: ImageButton</pre>
+    </div>
+
+    <div class="checks">
+      <div>Crashes, with the stack from the log</div>
+      <div>An app that stops answering</div>
+      <div>Answers of 500 and above</div>
+      <div>Missing pages, parts and blank pages</div>
+      <div>Something not saved, or saved twice</div>
+      <div>Something still there after deleting</div>
+      <div>"NaN" and "undefined" on the screen</div>
+      <div>Typing lost when the phone turns</div>
+      <div>Buttons and fields without a name</div>
+      <div>Buttons smaller than a fingertip</div>
+      <div>Slow pages, answers and taps</div>
+      <div>Sideways scrolling on small screens</div>
+    </div>
+  </div>
+</section>
+
+<section class="paper2">
+  <div class="wrap">
+    <div class="label">04 / What you get</div>
+    <h2>A report with evidence.</h2>
+    <p style="max-width:680px">The same problem is counted once, ranked by severity, with how often it happened and how many people hit it. Each run is compared with the one before: new, seen before, or gone.</p>
+    <table class="files">
+      <tr><td>report.html</td><td>Everything on one page, compared with the run before.</td></tr>
+      <tr><td>evidence/</td><td>Up to three pieces per problem: the person, their last 25 steps, request and answer, log and screenshot.</td></tr>
+      <tr><td>dashboard</td><td>The run, live or finished: what each person is doing or did, step by step.</td></tr>
+      <tr><td>replay</td><td>Plays the sittings with problems again, each alone, and says which problems come back.</td></tr>
+      <tr><td>exit code</td><td>0 when nothing is serious, 1 for critical or high problems, 2 for mistakes in the simulation, so it can be part of a build.</td></tr>
+    </table>
+  </div>
+</section>
+
+<section class="ink">
+  <div class="wrap">
+    <div class="label">05 / Tried on its own examples</div>
+    <h2>Bugs planted on purpose. All found.</h2>
+    <div class="proof">
+      <div>
+        <div class="label">Web example / notes</div>
+        <div class="big">12 <em>of</em> 12</div>
+        <p>60 people, 24 of them in browsers, found all twelve planted bugs: notes anyone can read, a double click that saves twice, colours lost at a restart.</p>
+      </div>
+      <div>
+        <div class="label">Android example / notes</div>
+        <div class="big">8 <em>of</em> 8</div>
+        <p>Six people on one headless emulator found all eight in 11 minutes. With the bugs turned off, the same run did all 24 workflows and found nothing.</p>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section id="try">
+  <div class="wrap">
+    <div class="label">06 / Try it</div>
+    <h2>Send a crowd through.</h2>
+    <div class="steps">
+      <div class="step"><div>
+        <b>Install</b>, with Python 3.12 or newer.
+        <pre class="cmd">git clone https://github.com/Mohdjey123/passersby
+cd passersby
+pip install -r requirements.txt</pre>
+      </div></div>
+      <div class="step"><div>
+        <b>Run the example</b> and watch it in the dashboard. On Windows it uses Edge; elsewhere run <code>playwright install chromium</code> first.
+        <pre class="cmd">python -m passersby run examples/notes/notes.toml --profile smoke --dashboard</pre>
+      </div></div>
+      <div class="step"><div>
+        <b>Point it at your app</b> with a <code>.toml</code> file: how to start it, where it answers, and what people come to do.
+        <pre class="cmd">name = "Shop"
+url = "http://127.0.0.1:{port}"
+start = ["npm", "run", "start", "--", "--port", "{port}"]   <span class="d"># or start it yourself</span>
+
+[[goals]]
+name = "put something in the basket"
+steps = ['open /', 'click "Add to basket"', 'see "In your basket"', 'reload', 'see "In your basket"']</pre>
+      </div></div>
+      <div class="step"><div>
+        <b>Or an Android app</b>, on a phone or an emulator that Passersby starts without a window.
+        <pre class="cmd">[android]
+package = "com.example.notes"
+apk = "app/build/outputs/apk/debug/app-debug.apk"</pre>
+        <p>Everything else, from settings to profiles of 1,000 people, is in the <a href="https://github.com/Mohdjey123/passersby#readme">README</a>.</p>
+      </div></div>
+    </div>
+
+    <div class="safety">
+      <div><b>Only this computer</b>Unless you name a test server. Never point it at one that real people use.</div>
+      <div><b>Nothing is sent away</b>Browsers load nothing from elsewhere unless you allow it. Passwords and tokens are taken out of what is recorded.</div>
+      <div><b>Careful explorers</b>People who try buttons out of curiosity leave alone what deletes, pays, sends or publishes.</div>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="ink">
+  <div class="wrap">
+    <div>
+      <img src="assets/passersby-primary-reverse.svg" alt="Passersby">
+      <div class="label">A crowd in your software / Apache 2.0</div>
+    </div>
+    <div class="links">
+      <a href="https://github.com/Mohdjey123/passersby">GitHub</a>
+      <a href="https://github.com/Mohdjey123/passersby#readme">README</a>
+      <a href="https://github.com/Mohdjey123/passersby/tree/main/brand">Brand</a>
+    </div>
+  </div>
+</footer>
+
+</body>
+</html>
